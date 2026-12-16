@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="hg-app" content="HexenGird Hub">
+<meta name="hg-version" content="1.0.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>HexenGird Hub</title>
+<style>
+:root{--bg:#0b0e14;--panel:#121722;--raise:#19202e;--line:#263044;--text:#e7ebf3;--dim:#93a0b8;--accent:#5b9dff;--on:#06101f;--ok:#4fd1a1;--warn:#f2b84b;--bad:#ff7a7a}
+:root[data-theme=light]{--bg:#f5f7fb;--panel:#fff;--raise:#eef1f7;--line:#dbe1ec;--text:#161c29;--dim:#5a667d;--accent:#1f66d6;--on:#fff;--ok:#0d7a57;--warn:#8a5a00;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:7px 11px;max-width:100%}
+button{cursor:pointer;transition:border-color .15s}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+button.link{background:none;border:0;padding:0;text-align:left;font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:700;font-size:16px;padding:0 10px 16px;letter-spacing:.2px}
+.brand b{color:var(--accent)}
+nav a{color:var(--dim);text-decoration:none;padding:8px 10px;border-radius:8px}
+nav a[aria-current]{background:var(--raise);color:var(--text)}
+nav .vers{margin-top:auto;font-size:12px;color:var(--dim);padding:0 10px;overflow-wrap:anywhere}
+main{padding:24px 28px;min-width:0}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:15px;margin:22px 0 8px}
+p{margin:6px 0}
+.dim{color:var(--dim)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar{margin:14px 0}
+.bar input[type=search]{flex:1 1 260px}
+.status{border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--panel);border-radius:8px;padding:9px 12px;margin:0 0 16px}
+.status.ok{border-left-color:var(--ok)}.status.warn{border-left-color:var(--warn)}.status.bad{border-left-color:var(--bad)}
+.badge{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--dim);white-space:nowrap}
+.badge.ok{color:var(--ok);border-color:var(--ok)}.badge.warn{color:var(--warn);border-color:var(--warn)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.card .row:last-child{margin-top:auto}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--dim);font-weight:600}
+tr:last-child td{border-bottom:0}
+.empty{padding:48px 16px;text-align:center;color:var(--dim);border:1px dashed var(--line);border-radius:12px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;width:min(640px,94vw);max-height:90vh;padding:20px;overflow-wrap:anywhere}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dl{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:14px 0}
+dt{color:var(--dim)}dd{margin:0}
+textarea{width:100%;min-height:150px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);margin-bottom:10px;max-width:520px}
+label.f>*{font-size:14px;color:var(--text)}
+.toast{position:fixed;right:16px;bottom:16px;background:var(--raise);border:1px solid var(--line);border-radius:10px;padding:10px 14px;max-width:min(360px,90vw)}
+@media(max-width:760px){
+.app{grid-template-columns:minmax(0,1fr)}
+nav{position:static;height:auto;flex-direction:row;overflow-x:auto;padding:10px;border-right:0;border-bottom:1px solid var(--line)}
+.brand{padding:6px 8px;white-space:nowrap}nav a{white-space:nowrap}nav .vers{display:none}
+main{padding:16px}dl{grid-template-columns:1fr;gap:2px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav aria-label="Main"></nav>
+<main id="main" tabindex="-1"><p>Loading HexenGird Hub…</p></main>
+</div>
+<dialog id="detail"></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<noscript><p>HexenGird Hub needs JavaScript.</p></noscript>
+
+<!-- ============ CONFIGURATION: edit this block ============
+  Leave URLs empty until you have real ones. Each grid: id, name, type
+  (official | community | experimental | archived), manifestUrl, publicKey (JWK or null).
+-->
+<script type="application/json" id="hg-config">
+{
+  "version": "1.0.0",
+  "updateManifestUrl": "",
+  "updatePublicKey": null,
+  "submissionUrl": "",
+  "reportUrl": "",
+  "defaultGrid": "official",
+  "checkHours": 6,
+  "grids": [
+    { "id": "official", "name": "Official", "type": "official", "manifestUrl": "https://github.com/HexenGrid/URL/hexengird-data/version.json", "publicKey": null }
+  ]
+}
+</script>
+
+<script>
+"use strict";
+const CFG = JSON.parse(document.getElementById("hg-config").textContent);
+const APP = "HexenGird Hub", SCHEMA = 1, PAGE = 48;
+const LIMIT = { manifest: 100e3, list: 2e6, metadata: 8e6, app: 3e6 };
+
+/* ---------- DOM (text only, never innerHTML) ---------- */
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  let value;
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "value") value = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat(2).filter(x => x != null && x !== false));
+  if (value !== undefined) e.value = value;
+  return e;
+}
+const $ = s => document.querySelector(s);
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 4500);
+}
+const when = t => t ? new Date(t).toLocaleString() : "never";
+
+/* ---------- Storage: IndexedDB with in-memory fallback ---------- */
+const mem = new Map();
+let dbp;
+function db() {
+  return dbp ||= new Promise(res => {
+    try {
+      const r = indexedDB.open("hexengird-hub", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("kv");
+      r.onsuccess = () => res(r.result);
+      r.onerror = r.onblocked = () => res(null);
+    } catch { res(null); }
+  });
+}
+async function idb(mode, fn) {
+  const d = await db(); if (!d) return undefined;
+  return new Promise((res, rej) => {
+    const tx = d.transaction("kv", mode), r = fn(tx.objectStore("kv"));
+    tx.oncomplete = () => res(r.result); tx.onerror = tx.onabort = () => rej(tx.error);
+  });
+}
+async function load(key, fallback) {
+  try { const v = await idb("readonly", s => s.get(key)); return v ?? mem.get(key) ?? fallback; }
+  catch { return mem.get(key) ?? fallback; }
+}
+async function save(key, val) {
+  mem.set(key, val);
+  try { await idb("readwrite", s => s.put(val, key)); } catch { toast("Browser storage is full or blocked; this will not persist."); }
+}
+
+/* ---------- Fetching and verification ---------- */
+function safeSource(u, base) {
+  const url = new URL(u, base);
+  const local = ["localhost", "127.0.0.1"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw Error("Sources must use HTTPS.");
+  if (url.username || url.password) throw Error("Source URLs cannot contain credentials.");
+  return url.href;
+}
+async function getBytes(url, max) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const res = await fetch(url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: ctl.signal });
+    if (!res.ok) throw Error(`Source returned HTTP ${res.status}.`);
+    safeSource(res.url || url);
+    const reader = res.body.getReader(), parts = []; let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      size += value.length;
+      if (size > max) { ctl.abort(); throw Error("File is larger than allowed."); }
+      parts.push(value);
+    }
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+  } catch (e) {
+    if (e.name === "AbortError" || e instanceof TypeError) throw Error("Source unavailable (offline, timed out, or not allowing cross-origin reads).");
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+const text = b => new TextDecoder("utf-8", { fatal: true }).decode(b);
+function needCrypto() { if (!crypto.subtle) throw Error("Verification needs HTTPS, localhost, or a local file."); }
+async function sha256(bytes) {
+  needCrypto();
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+/* Detached ECDSA P-256 signature over the exact manifest bytes, at <manifest>.sig */
+async function verifySig(bytes, manifestUrl, jwk) {
+  needCrypto();
+  const u = new URL(manifestUrl); u.pathname += ".sig";
+  const sig = Uint8Array.from(atob(text(await getBytes(u.href, 1000)).trim()), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  if (!await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, bytes)) throw Error("Signature check failed.");
+}
+
+/* ---------- Data parsing ---------- */
+function normalize(raw) {
+  if (typeof raw !== "string" || raw.length > 2048 || !/^https?:\/\//i.test(raw.trim())) return null;
+  try {
+    const u = new URL(raw.trim());
+    if (u.username || u.password) return null;
+    u.hash = "";
+    return u.pathname === "/" && !u.search ? u.origin : u.href;
+  } catch { return null; }
+}
+const str = (v, max = 300) => typeof v === "string" ? v.slice(0, max) : "";
+const arr = v => Array.isArray(v) ? v.filter(x => typeof x === "string").slice(0, 30).map(x => x.slice(0, 60)) : [];
+const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+
+function buildEntries(listText, meta) {
+  const urls = new Set();
+  listText.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const u = normalize(line);
+    if (!u) throw Error(`list.txt line ${i + 1} is not a valid http(s) URL.`);
+    if (urls.has(u)) throw Error(`list.txt line ${i + 1} is a duplicate URL.`);
+    urls.add(u);
+  });
+  if (!urls.size) throw Error("list.txt is empty.");
+  if (meta?.schemaVersion !== SCHEMA || !Array.isArray(meta.entries)) throw Error("metadata.json has an unsupported format.");
+  const byUrl = new Map(), ids = new Set();
+  for (const m of meta.entries) {
+    const u = normalize(m?.url);
+    if (!u || !urls.has(u)) throw Error("metadata.json and list.txt are from different releases (unlisted URL in metadata).");
+    if (!m.id || ids.has(m.id) || byUrl.has(u)) throw Error("metadata.json has a missing or duplicate id or URL.");
+    ids.add(m.id); byUrl.set(u, m);
+  }
+  return [...urls].map((url, order) => {
+    const m = byUrl.get(url) || {}, c = obj(m.compatibility), domain = new URL(url).hostname;
+    const score = Number.isInteger(c.score) && c.score >= 1 && c.score <= 10 ? c.score : null;
+    return {
+      url, domain, order, hasMeta: byUrl.has(url), id: str(m.id, 80) || url,
+      title: str(m.title, 120) || domain, description: str(m.description, 1000),
+      categories: arr(m.categories), tags: arr(m.tags), technologies: arr(m.technologies),
+      score, confidence: score ? str(c.confidence, 20) || "Unknown" : "", basis: score ? str(c.status, 20) || "Unknown" : "",
+      factors: arr(c.factors),
+      verification: str(m.verification, 30) || "Unverified", availability: str(m.availability, 30) || "Unknown",
+      mobile: str(m.mobile, 20) || "Unknown", rating: str(m.contentRating, 30) || "Unrated",
+      added: str(m.added, 30), updated: str(m.updated, 30), scanned: str(m.lastScanned, 30),
+      scans: arr(m.scanHistory), reports: arr(m.communityReports), changes: arr(m.changes)
+    };
+  });
+}
+
+/* ---------- Grid loading: stage, validate everything, then activate ---------- */
+async function fetchGrid(grid, previous) {
+  const murl = safeSource(grid.manifestUrl);
+  const raw = await getBytes(murl, LIMIT.manifest);
+  if (grid.publicKey) await verifySig(raw, murl, grid.publicKey);
+  let m; try { m = JSON.parse(text(raw)); } catch { throw Error("Manifest is not valid JSON."); }
+  if (m?.schemaVersion !== SCHEMA) throw Error("Unsupported manifest schema version.");
+  for (const k of ["gridId", "name", "maintainer", "gridVersion", "releaseDate"])
+    if (typeof m[k] !== "string" || !m[k]) throw Error(`Manifest is missing "${k}".`);
+  if (isNaN(Date.parse(m.releaseDate))) throw Error("Manifest release date is invalid.");
+  if (grid.type !== "custom" && m.gridId !== grid.id) throw Error("Manifest belongs to a different grid.");
+  if (previous && Date.parse(m.releaseDate) < Date.parse(previous.manifest.releaseDate)) throw Error("Source offered an older release than the cached one.");
+
+  const files = {};
+  for (const name of ["list", "metadata"]) {
+    const f = m.files?.[name];
+    if (!f || typeof f.url !== "string" || !/^[0-9a-f]{64}$/i.test(f.sha256)) throw Error(`Manifest has no valid ${name} file entry.`);
+    files[name] = f;
+  }
+  if (previous && previous.manifest.gridVersion === m.gridVersion &&
+      ["list", "metadata"].every(n => previous.manifest.files[n].sha256 === files[n].sha256))
+    return { ...previous, checked: Date.now(), signed: !!grid.publicKey, unchanged: true };
+
+  const data = {};
+  await Promise.all(Object.entries(files).map(async ([name, f]) => {
+    const bytes = await getBytes(safeSource(f.url, murl), LIMIT[name]);
+    if (await sha256(bytes) !== f.sha256.toLowerCase()) throw Error(`Integrity check failed for ${name}.`);
+    data[name] = text(bytes);
+  }));
+  let meta; try { meta = JSON.parse(data.metadata); } catch { throw Error("metadata.json is not valid JSON."); }
+  return { manifest: m, source: murl, entries: buildEntries(data.list, meta), checked: Date.now(), signed: !!grid.publicKey };
+}
+
+const SAMPLE = {
+  manifest: { gridId: "sample", name: "Sample data", maintainer: "Built in", gridVersion: "0", releaseDate: "2026-12-15", description: "Placeholder entries. Not real recommendations." },
+  entries: buildEntries(
+    "https://example.com\nhttps://example.net\nhttps://example.org",
+    { schemaVersion: 1, entries: [
+      { id: "s1", url: "https://example.com", title: "Sample Arcade", description: "Placeholder entry showing how a listing looks.", categories: ["Arcade"], tags: ["sample"], technologies: ["HTML5", "JavaScript"] },
+      { id: "s2", url: "https://example.net", title: "Sample Puzzles", description: "Placeholder entry.", categories: ["Puzzle"], tags: ["sample"], technologies: ["HTML5"] },
+      { id: "s3", url: "https://example.org", title: "Sample 3D Games", description: "Placeholder entry.", categories: ["3D"], tags: ["sample"], technologies: ["WebGL", "WebAssembly"] }
+    ] })
+};
+
+/* ---------- State ---------- */
+const S = {
+  view: "directory", custom: [], favs: {}, saved: [], prefs: { theme: "dark", layout: "cards", auto: true },
+  gridId: null, data: null, status: { kind: "", msg: "Loading…" }, q: "", f: {}, sort: "order", page: 1,
+  update: { state: "idle", msg: "Not checked yet." }, token: 0
+};
+const grids = () => [...CFG.grids, ...S.custom];
+const grid = () => grids().find(g => g.id === S.gridId) || grids()[0];
+const cacheKey = g => `grid:${g.id}:${g.manifestUrl}`;
+function trust(g) {
+  if (g.type === "custom") return ["Custom · third party", "warn"];
+  if (!g.manifestUrl) return ["Sample data", "warn"];
+  const label = g.type[0].toUpperCase() + g.type.slice(1);
+  return g.publicKey ? [`${label} · signed`, g.type === "official" ? "ok" : ""] : [`${label} · unsigned`, "warn"];
+}
+const badge = ([label, cls]) => h("span", { class: "badge " + cls }, label);
+
+async function openGrid(id) {
+  const token = ++S.token;
+  S.gridId = grids().some(g => g.id === id) ? id : grids()[0].id;
+  S.page = 1; S.f = {};
+  const g = grid();
+  save("lastGrid", S.gridId);
+  if (!g.manifestUrl) {
+    S.data = SAMPLE; S.status = { kind: "warn", msg: "Showing built-in sample data. Add a manifest URL in the configuration or on the Grids page." };
+    return render();
+  }
+  const cached = await load(cacheKey(g));
+  if (token !== S.token) return;
+  S.data = cached || null;
+  S.status = { kind: "", msg: cached ? `Cached copy from ${when(cached.checked)}. Checking for updates…` : "Loading grid…" };
+  render();
+  await checkGrid();
+}
+
+async function checkGrid() {
+  const g = grid(), token = S.token;
+  if (!g.manifestUrl) return;
+  const previous = await load(cacheKey(g));
+  try {
+    const next = await fetchGrid(g, previous);
+    if (token !== S.token) return;
+    const { unchanged, ...record } = next;
+    await save(cacheKey(g), record);
+    if (previous && !unchanged) await save("prev:" + cacheKey(g), previous);
+    S.data = record;
+    S.status = { kind: "ok", msg: `${unchanged ? "Current" : "Updated"}. Grid version ${record.manifest.gridVersion}, checked ${when(record.checked)}.` };
+  } catch (e) {
+    if (token !== S.token) return;
+    S.data = previous || null;
+    S.status = previous
+      ? { kind: "warn", msg: `Update failed: ${e.message} Showing the cached copy from ${when(previous.checked)}, which may be outdated.` }
+      : { kind: "bad", msg: `Could not load this grid: ${e.message}` };
+  }
+  render();
+}
+
+async function addCustom(url, name) {
+  const manifestUrl = safeSource(url);
+  if (grids().some(g => g.manifestUrl === manifestUrl)) throw Error("That grid is already listed.");
+  const g = { id: "custom-" + Date.now(), type: "custom", manifestUrl, publicKey: null, name: "" };
+  const data = await fetchGrid(g);
+  g.name = (name.trim() || data.manifest.name).slice(0, 60);
+  S.custom.push(g);
+  await save("custom", S.custom); await save(cacheKey(g), data);
+  return g;
+}
+
+/* ---------- Search, filter, sort ---------- */
+const FILTERS = [
+  ["category", "Category", e => e.categories], ["technology", "Technology", e => e.technologies],
+  ["availability", "Availability", e => [e.availability]], ["verification", "Verification", e => [e.verification]],
+  ["confidence", "Confidence", e => [e.confidence || "Not assessed"]], ["mobile", "Mobile", e => [e.mobile]],
+  ["rating", "Content rating", e => [e.rating]]
+];
+const SORTS = { order: "List order", title: "Name", added: "Recently added", updated: "Recently updated", scanned: "Last scanned", score: "Compatibility", availability: "Availability", category: "Category", verification: "Verification" };
+function results(favOnly) {
+  const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = (S.data?.entries || []).filter(e => {
+    if (favOnly && !S.favs[e.url]) return false;
+    const hay = [e.title, e.domain, e.url, e.description, ...e.categories, ...e.tags, ...e.technologies].join(" ").toLowerCase();
+    if (!terms.every(t => hay.includes(t))) return false;
+    if (S.f.score && !(e.score >= +S.f.score)) return false;
+    if (S.f.days && !(Date.now() - Date.parse(e.scanned) <= S.f.days * 864e5)) return false;
+    return FILTERS.every(([k, , get]) => !S.f[k] || get(e).includes(S.f[k]));
+  });
+  const k = S.sort, val = e => k === "category" ? e.categories[0] || "" : e[k];
+  if (k !== "order") list.sort((a, b) =>
+    ["added", "updated", "scanned"].includes(k) ? String(val(b)).localeCompare(String(val(a))) :
+    k === "score" ? (b.score || 0) - (a.score || 0) : String(val(a)).localeCompare(String(val(b))));
+  return list;
+}
+
+/* ---------- Actions ---------- */
+async function toggleFav(e) {
+  S.favs[e.url] ? delete S.favs[e.url] : S.favs[e.url] = e.title;
+  await save("favs", S.favs);
+}
+async function copy(t, msg = "Copied.") {
+  try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt("Copy this:", t); }
+}
+function download(name, content, type = "text/plain") {
+  const a = h("a", { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const csvCell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+function exportList(kind) {
+  const list = results(false);
+  if (kind === "txt") return download("list.txt", list.map(e => e.url).join("\n") + "\n");
+  if (kind === "json") return download("directory.json", JSON.stringify(list, null, 2), "application/json");
+  download("directory.csv", [["title", "url", "categories", "tags"], ...list.map(e => [e.title, e.url, e.categories.join("; "), e.tags.join("; ")])].map(r => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
+}
+const openLink = e => h("a", { href: e.url, target: "_blank", rel: "noopener noreferrer" }, "Open ↗");
+function favButton(e) {
+  const b = h("button", { "aria-label": "Favorite " + e.title, "aria-pressed": String(!!S.favs[e.url]), onclick: async () => {
+    await toggleFav(e); b.textContent = S.favs[e.url] ? "★" : "☆"; b.setAttribute("aria-pressed", String(!!S.favs[e.url]));
+    if (S.view === "favorites") drawResults();
+  } }, S.favs[e.url] ? "★" : "☆");
+  return b;
+}
+function report(e, kind) {
+  const body = `${kind} for ${e.url} (grid: ${grid().name}, version ${S.data.manifest.gridVersion})`;
+  if (CFG.reportUrl && grid().type !== "custom") {
+    const u = new URL(safeSource(CFG.reportUrl)); u.searchParams.set("url", e.url); u.searchParams.set("kind", kind);
+    window.open(u.href, "_blank", "noopener,noreferrer");
+  } else copy(body + "\nDetails: ", "Report text copied. Send it to the grid maintainer.");
+}
+function showDetail(e) {
+  const d = $("#detail");
+  const row = (k, v) => [h("dt", {}, k), h("dd", {}, v)];
+  const many = a => a.length ? h("ul", {}, a.map(x => h("li", {}, x))) : "None recorded";
+  d.replaceChildren(
+    h("div", { class: "row" }, h("h1", { style: "flex:1" }, e.title), h("button", { onclick: () => d.close() }, "Close")),
+    badge(trust(grid())), h("p", {}, e.url), h("p", {}, e.description || "No description."),
+    h("div", { class: "row" }, openLink(e), favButton(e), h("button", { onclick: () => copy(e.url) }, "Copy URL")),
+    h("dl", {},
+      row("Categories", e.categories.join(", ") || "None"), row("Tags", e.tags.join(", ") || "None"),
+      row("Technologies", e.technologies.join(", ") || "Unknown"),
+      row("Compatibility", e.score ? `${e.score}/10 (${e.basis})` : "Not assessed"),
+      row("Confidence", e.confidence || "Not assessed"), row("Evidence", many(e.factors)),
+      row("Verification", e.verification), row("Availability", e.availability), row("Mobile", e.mobile),
+      row("Content rating", e.rating), row("Last scanned", e.scanned || "Never"),
+      row("Scan history", many(e.scans)), row("Community reports", many(e.reports)), row("Change history", many(e.changes))),
+    h("div", { class: "row" },
+      h("button", { onclick: () => report(e, "Incorrect information") }, "Report a problem"),
+      h("button", { onclick: () => report(e, "Suggested correction") }, "Suggest a correction")));
+  d.showModal();
+}
+
+/* ---------- Views ---------- */
+function drawResults() {
+  const out = $("#results"); if (!out) return;
+  const fav = S.view === "favorites", list = results(fav);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE)); S.page = Math.min(S.page, pages);
+  const slice = list.slice((S.page - 1) * PAGE, S.page * PAGE);
+  const name = e => h("button", { class: "link", onclick: () => showDetail(e) }, e.title);
+  const score = e => e.score ? `${e.score}/10` : "Not assessed";
+  let body;
+  if (!list.length) body = h("div", { class: "empty" }, !S.data ? "No data to show yet." : fav ? "No favorites in this grid match. Use ☆ to add one." : "Nothing matches. Clear the search or filters.");
+  else if (S.prefs.layout === "table") body = h("div", { class: "scroll" }, h("table", {},
+    h("thead", {}, h("tr", {}, ["Name", "Categories", "Compatibility", "Status", ""].map(t => h("th", {}, t)))),
+    h("tbody", {}, slice.map(e => h("tr", {},
+      h("td", {}, name(e), h("div", { class: "dim" }, e.domain)), h("td", {}, e.categories.join(", ")),
+      h("td", {}, score(e)), h("td", {}, `${e.availability} · ${e.verification}`),
+      h("td", {}, h("div", { class: "row" }, favButton(e), openLink(e))))))));
+  else body = h("div", { class: "cards" }, slice.map(e => h("article", { class: "card" },
+    name(e), h("div", { class: "dim" }, e.domain), h("div", {}, e.description),
+    h("div", { class: "row" }, [...e.categories, ...e.technologies].slice(0, 4).map(t => h("span", { class: "badge" }, t))),
+    h("div", { class: "row" }, favButton(e), openLink(e)))));
+  const go = n => () => { S.page = n; drawResults(); };
+  out.replaceChildren(h("p", { class: "dim" }, `${list.length} of ${S.data?.entries.length || 0} entries`), body,
+    pages > 1 ? h("div", { class: "row bar" },
+      h("button", { disabled: S.page === 1, onclick: go(S.page - 1) }, "Previous"), `Page ${S.page} of ${pages}`,
+      h("button", { disabled: S.page === pages, onclick: go(S.page + 1) }, "Next")) : "");
+}
+
+function select(label, value, options, onchange) {
+  return h("select", { "aria-label": label, value, onchange: ev => onchange(ev.target.value) },
+    options.map(([v, t]) => h("option", { value: v }, t)));
+}
+function directory(fav) {
+  const g = grid(), all = S.data?.entries || [];
+  const reset = () => { S.page = 1; drawResults(); };
+  const filters = FILTERS.map(([k, label, get]) => select(label, S.f[k] || "",
+    [["", label + ": any"], ...[...new Set(all.flatMap(get))].sort().map(v => [v, v])], v => { S.f[k] = v; reset(); }));
+  return [
+    h("h1", {}, fav ? "Favorites" : "Directory"),
+    h("div", { class: "row" }, h("span", {}, "Source:"),
+      select("Grid", g.id, grids().map(x => [x.id, x.type === "custom" ? "Custom: " + x.name : x.name]), openGrid),
+      badge(trust(g)), g.manifestUrl ? h("button", { onclick: () => { toast("Checking grid…"); checkGrid(); } }, "Retry / check now") : ""),
+    h("div", { class: "row bar" },
+      h("input", { type: "search", placeholder: "Search name, domain, description, tags…", "aria-label": "Search", value: S.q, oninput: ev => { S.q = ev.target.value; reset(); } }),
+      select("Sort", S.sort, Object.entries(SORTS), v => { S.sort = v; reset(); }),
+      select("Layout", S.prefs.layout, [["cards", "Cards"], ["table", "Table"]], v => { S.prefs.layout = v; save("prefs", S.prefs); drawResults(); })),
+    h("details", { open: Object.values(S.f).some(Boolean) }, h("summary", {}, "Filters"),
+      h("div", { class: "row bar" }, filters,
+        select("Minimum score", S.f.score || "", [["", "Score: any"], ...[3, 5, 7, 9].map(n => [String(n), n + "+"])], v => { S.f.score = v; reset(); }),
+        select("Scanned within", S.f.days || "", [["", "Scanned: any time"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]], v => { S.f.days = v; reset(); }),
+        h("button", { onclick: () => { S.f = {}; S.q = ""; render(); } }, "Clear"))),
+    h("div", { class: "row bar" },
+      h("button", { onclick: async () => {
+        const n = prompt("Name this search:", S.q || "My filters"); if (!n) return;
+        S.saved.push({ name: n.slice(0, 40), q: S.q, f: { ...S.f }, sort: S.sort }); await save("saved", S.saved); render();
+      } }, "Save search"),
+      S.saved.map((s, i) => h("span", { class: "row" },
+        h("button", { onclick: () => { S.q = s.q; S.f = { ...s.f }; S.sort = s.sort; S.page = 1; render(); } }, s.name),
+        h("button", { "aria-label": "Delete saved search " + s.name, onclick: async () => { S.saved.splice(i, 1); await save("saved", S.saved); render(); } }, "×")))),
+    h("div", { id: "results" })
+  ];
+}
+
+function gridsView() {
+  const url = h("input", { type: "url", placeholder: "https://…/version.json" }), name = h("input", { placeholder: "Optional display name" });
+  const add = h("button", { class: "primary", onclick: async () => {
+    add.disabled = true;
+    try { const g = await addCustom(url.value, name.value); toast("Custom grid added."); await openGrid(g.id); }
+    catch (e) { toast(e.message); add.disabled = false; }
+  } }, "Add grid");
+  const m = S.data?.manifest;
+  return [
+    h("h1", {}, "Grids"),
+    h("div", { class: "cards" }, grids().map(g => h("article", { class: "card" },
+      h("strong", {}, g.type === "custom" ? "Custom: " + g.name : g.name), h("div", {}, badge(trust(g))),
+      h("div", { class: "dim" }, g.manifestUrl || "No source configured"),
+      h("div", { class: "row" },
+        h("button", { onclick: () => openGrid(g.id), disabled: g.id === S.gridId }, g.id === S.gridId ? "Active" : "Use"),
+        g.type === "custom" ? h("button", { onclick: async () => {
+          if (!confirm(`Remove ${g.name}?`)) return;
+          S.custom = S.custom.filter(x => x.id !== g.id); await save("custom", S.custom);
+          if (S.gridId === g.id) await openGrid(CFG.defaultGrid); else render();
+        } }, "Remove") : "")))),
+    m ? [h("h2", {}, "Active grid details"), h("dl", {},
+      [["Name claimed by source", m.name], ["Maintainer", m.maintainer], ["Description", m.description || ""], ["Version", m.gridVersion], ["Released", m.releaseDate], ["Last checked", when(S.data.checked)],
+       ["Entries without metadata", String(S.data.entries.filter(e => !e.hasMeta).length)]].map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))]))] : "",
+    h("h2", {}, "Add a custom grid"),
+    h("p", { class: "dim" }, "Custom grids are third-party content. They are not reviewed by HexenGird Hub."),
+    h("label", { class: "f" }, "Manifest URL", url), h("label", { class: "f" }, "Name", name), add
+  ];
+}
+
+/* ---------- Submissions (only if a trusted backend is configured) ---------- */
+function submissions() {
+  const box = h("textarea", { placeholder: "One URL per line" }), out = h("div", {});
+  const file = h("input", { type: "file", accept: ".csv,.txt", onchange: async () => {
+    const f = file.files[0]; if (!f) return;
+    if (f.size > 200e3) return toast("File is too large (200 KB maximum).");
+    box.value = (await f.text()).split(/\r?\n/).map(l => l.split(",")[0].replace(/"/g, "").trim()).filter(l => l && l.toLowerCase() !== "url").join("\n");
+  } });
+  const send = h("button", { class: "primary", onclick: async () => {
+    const seen = new Set(), listed = new Set(S.gridId === "official" ? (S.data?.entries || []).map(e => e.url) : []);
+    const c = { queued: [], invalid: [], repeated: [], listed: [] };
+    for (const line of box.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
+      const u = normalize(line);
+      if (!u) c.invalid.push(line); else if (seen.has(u)) c.repeated.push(line);
+      else { seen.add(u); (listed.has(u) ? c.listed : c.queued).push(u); }
+    }
+    const summary = `Invalid: ${c.invalid.length}. Duplicates: ${c.repeated.length}. Already listed: ${c.listed.length}.`;
+    if (!c.queued.length) return out.textContent = "Nothing new to send. " + summary;
+    if (c.queued.length > 100) return out.textContent = "Send at most 100 URLs at a time.";
+    send.disabled = true;
+    try {
+      const res = await fetch(safeSource(CFG.submissionUrl), { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ urls: c.queued }) });
+      if (!res.ok) throw Error(`HTTP ${res.status}`);
+      const j = await res.json();
+      out.textContent = `Sent ${c.queued.length} for review. Reference: ${str(j.reference, 80) || "none returned"}. ${summary}`;
+      box.value = "";
+    } catch (e) { out.textContent = `Submission service unavailable (${e.message}). Your text is still here. The directory is unaffected.`; }
+    send.disabled = false;
+  } }, "Submit for review");
+  return [h("h1", {}, "Submissions"), h("p", { class: "dim" }, "Submissions are reviewed by staff before they appear."), box, h("div", { class: "row bar" }, file, send), out];
+}
+
+/* ---------- Application updates ---------- */
+function semver(a, b) {
+  const p = v => String(v).split(".").map(Number);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+async function checkApp(manual) {
+  if (!CFG.updateManifestUrl) { S.update = { state: "off", msg: "No update source is configured." }; if (manual) render(); return; }
+  try {
+    const url = safeSource(CFG.updateManifestUrl), raw = await getBytes(url, LIMIT.manifest);
+    if (CFG.updatePublicKey) await verifySig(raw, url, CFG.updatePublicKey);
+    const m = JSON.parse(text(raw));
+    if (m.application !== APP || !/^\d+\.\d+\.\d+$/.test(m.latestVersion)) throw Error("Invalid update manifest.");
+    if (semver(m.latestVersion, CFG.version) <= 0) S.update = { state: "current", msg: "You have the latest version." };
+    else {
+      S.update = { state: "available", msg: `Version ${m.latestVersion} is available.`, m, url };
+      toast(S.update.msg + " See Updates.");
+      if (S.prefs.auto && CFG.updatePublicKey) await stageApp();
+    }
+    S.update.checked = Date.now();
+  } catch (e) { S.update = { state: "failed", msg: `Update check failed: ${e.message} This version keeps working.` }; }
+  if (S.view === "updates") render(); else drawNav();
+}
+async function stageApp() {
+  const u = S.update, m = u.m;
+  try {
+    if (!CFG.updatePublicKey) throw Error("No release signing key is configured, so the download cannot be authenticated.");
+    const bytes = await getBytes(safeSource(m.download, u.url), LIMIT.app);
+    if (await sha256(bytes) !== String(m.sha256).toLowerCase()) throw Error("File hash does not match the signed release.");
+    const doc = new DOMParser().parseFromString(text(bytes), "text/html");
+    const meta = n => doc.querySelector(`meta[name="${n}"]`)?.content;
+    if (meta("hg-app") !== APP || meta("hg-version") !== m.latestVersion) throw Error("Downloaded file is not the expected release.");
+    S.update = { ...u, state: "ready", bytes, msg: `Version ${m.latestVersion} is downloaded and verified.` };
+  } catch (e) { S.update = { ...u, state: "available", msg: `Version ${m.latestVersion} is available, but was not staged: ${e.message}` }; }
+}
+async function reloadIfDeployed() {
+  try {
+    const bytes = await getBytes(location.href.split("#")[0], LIMIT.app);
+    if (await sha256(bytes) !== S.update.m.sha256.toLowerCase()) return toast("Your host is not serving the new release yet. Deploy it, then try again.");
+    location.reload();
+  } catch (e) { toast(e.message); }
+}
+function updates() {
+  const u = S.update, local = location.protocol === "file:";
+  const notes = Array.isArray(u.m?.releaseNotes) ? arr(u.m.releaseNotes) : [];
+  return [
+    h("h1", {}, "Updates"),
+    h("p", {}, `Application ${CFG.version}. Grid: ${grid().name} ${S.data?.manifest.gridVersion ?? "not loaded"}.`),
+    h("p", { class: "status " + (u.state === "failed" ? "warn" : "") }, u.msg),
+    notes.length ? [h("h2", {}, "Release notes"), h("ul", {}, notes.map(n => h("li", {}, n)))] : "",
+    h("div", { class: "row bar" },
+      h("button", { onclick: async () => { await checkApp(true); render(); } }, "Check application"),
+      u.state === "available" ? h("button", { onclick: async () => { await stageApp(); render(); } }, "Download and verify") : "",
+      u.state === "ready" ? h("button", { class: "primary", onclick: () => download("hexengird-hub.html", u.bytes, "text/html") }, "Save new copy") : "",
+      u.state === "ready" && !local ? h("button", { onclick: reloadIfDeployed }, "Reload deployed update") : "",
+      grid().manifestUrl ? h("button", { onclick: async () => { await checkGrid(); toast(S.status.msg); } }, "Check grid") : ""),
+    h("p", { class: "dim" }, local
+      ? "You are running a local file. A browser cannot overwrite it. Save the new copy under a new name and keep this one so you can go back. Custom settings edited into this file must be copied over."
+      : "A web page cannot rewrite files on its host. Deploy the new file with your hosting provider, then reload. To roll back, redeploy the previous release.")
+  ];
+}
+
+function about() {
+  return [h("h1", {}, "About"),
+    h("p", {}, "HexenGird Hub is a community-maintained directory of external browser game websites. It does not host games."),
+    h("p", {}, "Listings link to sites run by other people. Compatibility scores describe technical behavior in a browser and do not say whether any network permits a site. Follow the rules of the network you are using."),
+    h("h2", {}, "Compatibility score"),
+    h("p", {}, "A score from 1 to 10 is shown only when a grid supplies one, along with whether it was measured or estimated, its confidence, and its evidence. Entries without evidence read “Not assessed”."),
+    h("h2", {}, "Offline use"),
+    h("p", {}, "The last successfully verified copy of each grid is cached in this browser. Browser storage can be cleared, so it is not a backup.")];
+}
+function settings() {
+  return [h("h1", {}, "Settings"),
+    h("label", { class: "f" }, "Theme", select("Theme", S.prefs.theme, [["dark", "Dark"], ["light", "Light"]], v => { S.prefs.theme = v; save("prefs", S.prefs); document.documentElement.dataset.theme = v; })),
+    h("label", { class: "f" }, "Signed application updates", select("Updates", S.prefs.auto ? "1" : "0", [["1", "Download automatically"], ["0", "Only notify me"]], v => { S.prefs.auto = v === "1"; save("prefs", S.prefs); })),
+    h("h2", {}, "Export current results"),
+    h("div", { class: "row" }, ["txt", "csv", "json"].map(k => h("button", { onclick: () => exportList(k) }, k.toUpperCase()))),
+    h("h2", {}, "Cached data"),
+    h("div", { class: "row" },
+      h("button", { onclick: async () => {
+        const p = await load("prev:" + cacheKey(grid()));
+        if (!p) return toast("No previous version is cached.");
+        S.token++; await save(cacheKey(grid()), p); S.data = p;
+        S.status = { kind: "warn", msg: `Restored grid version ${p.manifest.gridVersion} until the next update check.` }; render();
+      } }, "Restore previous grid version"),
+      h("button", { onclick: async () => {
+        if (!confirm("Delete all cached grids, favorites and settings?")) return;
+        mem.clear(); try { await idb("readwrite", s => s.clear()); } catch {} location.reload();
+      } }, "Clear everything"))];
+}
+
+const VIEWS = { directory: () => directory(false), grids: gridsView, favorites: () => directory(true), ...(CFG.submissionUrl ? { submissions } : {}), updates, about, settings };
+function drawNav() {
+  $("nav").replaceChildren(
+    h("div", { class: "brand" }, h("b", {}, "⬡ "), APP),
+    ...Object.keys(VIEWS).map(k => h("a", { href: "#" + k, "aria-current": S.view === k ? "page" : null },
+      k[0].toUpperCase() + k.slice(1) + (k === "updates" && ["available", "ready"].includes(S.update.state) ? " ●" : ""))),
+    h("div", { class: "vers" }, `Application ${CFG.version}`, h("br"), `Grid ${grid().name} ${S.data?.manifest.gridVersion ?? "—"}`));
+}
+function render() {
+  drawNav();
+  const focused = document.activeElement?.getAttribute("aria-label");
+  $("#main").replaceChildren(h("div", { class: "status " + S.status.kind, role: "status" }, S.status.msg), ...VIEWS[S.view]().flat(2).filter(Boolean));
+  drawResults();
+  if (focused) document.querySelector(`#main [aria-label="${CSS.escape(focused)}"]`)?.focus();
+}
+function route() { const v = location.hash.slice(1); S.view = VIEWS[v] ? v : "directory"; S.page = 1; render(); }
+
+(async function start() {
+  S.custom = await load("custom", []); S.favs = await load("favs", {}); S.saved = await load("saved", []);
+  S.prefs = { ...S.prefs, ...await load("prefs", {}) };
+  document.documentElement.dataset.theme = S.prefs.theme;
+  S.gridId = await load("lastGrid", CFG.defaultGrid);
+  addEventListener("hashchange", route);
+  addEventListener("online", checkGrid);
+  addEventListener("offline", () => { S.status = { kind: "warn", msg: "You are offline. Showing cached data." }; render(); });
+  route();
+  await openGrid(S.gridId);
+  checkApp(false);
+  setInterval(() => { checkApp(false); checkGrid(); }, Math.max(1, CFG.checkHours) * 36e5);
+})();
+</script>
+</body>
+</html>
