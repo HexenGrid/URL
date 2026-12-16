@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Publish HexenGird releases. Needs: Python 3.9+, and `pip install cryptography` for signing.
+"""Import URLs and publish signed HexenGird grid or application releases.
 
-  python publish.py keygen
-  python publish.py grid DATA_DIR VERSION [--key private.pem]
-  python publish.py app hexengird-hub.html OUT_DIR DOWNLOAD_URL --key private.pem
+Requires Python 3.9+. Install `cryptography` for key generation and signing.
 
-Never commit private.pem.
+Commands:
+  keygen                       Create private.pem and print its public JWK.
+  import DATA_DIR FILES...     Replace list and metadata from URL text files.
+  grid DATA_DIR VERSION        Write a numbered snapshot and version manifest.
+  app HTML OUT_DIR URL         Publish a signed application update.
+
+Never commit or share private.pem. See README.md for the full publishing workflow.
 """
 import argparse, base64, datetime, hashlib, json, pathlib, re, shutil, sys
 from urllib.parse import urlsplit, urlunsplit
@@ -48,6 +52,83 @@ def keygen(_):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def import_urls(a):
+    root = pathlib.Path(a.data_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    candidates = {}
+    for name in a.files:
+        path = pathlib.Path(name)
+        if not path.is_file():
+            sys.exit(f"Input file does not exist: {name}")
+        for line in path.read_text("utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                u = normalize(line)
+            except SystemExit as exc:
+                print(f"warning: skipping invalid URL in {path.name}: {line}")
+                continue
+            p = urlsplit(u)
+            item_id = p.query and dict(part.split("=", 1) for part in p.query.split("&") if "=" in part).get("id")
+            key = item_id or u
+            host = p.hostname or ""
+            if "surge.sh" in host:
+                rank = (0, u)
+            elif "script.google.com" in host:
+                rank = (1, u)
+            elif "jsdelivr.net" in host:
+                rank = (2, u)
+            else:
+                rank = (3, u)
+            if key not in candidates or rank < candidates[key][0]:
+                candidates[key] = (rank, u)
+
+    urls = [item[1] for item in sorted(candidates.values(), key=lambda item: item[1])]
+    if not urls:
+        sys.exit("No valid URLs found.")
+
+    meta_path = root / "metadata.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text("utf-8"))
+        if meta.get("schemaVersion") != 1 or not isinstance(meta.get("entries"), list):
+            sys.exit("metadata.json has an unsupported format.")
+    else:
+        meta = {"schemaVersion": 1, "entries": []}
+
+    by_url = {normalize(e["url"]): e for e in meta["entries"] if isinstance(e, dict) and e.get("url")}
+    entries = []
+    for index, u in enumerate(urls, 1):
+        if u in by_url:
+            entries.append(by_url[u])
+            continue
+        p = urlsplit(u)
+        item_id = dict(part.split("=", 1) for part in p.query.split("&") if "=" in part).get("id")
+        entries.append({
+            "id": f"site-{item_id}" if item_id else f"site-{index:04d}",
+            "url": u,
+            "title": f"Site {item_id}" if item_id else p.hostname,
+            "categories": ["Unclassified"],
+            "tags": ["imported"],
+            "verification": "Unverified",
+            "availability": "Unknown",
+            "mobile": "Unknown",
+            "contentRating": "Unrated",
+        })
+
+    (root / "list.txt").write_text("\n".join(urls) + "\n", "utf-8")
+    meta["entries"] = entries
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n", "utf-8")
+    if not (root / "grid.json").exists():
+        (root / "grid.json").write_text(json.dumps({
+            "gridId": "official",
+            "name": "Official",
+            "maintainer": "neo.novo",
+            "description": "Main directory",
+        }, indent=2) + "\n", "utf-8")
+    print(f"Imported {len(urls)} canonical URLs into {root}.")
 
 
 def grid(a):
@@ -118,6 +199,8 @@ def app(a):
 p = argparse.ArgumentParser()
 sub = p.add_subparsers(required=True)
 sub.add_parser("keygen").set_defaults(fn=keygen)
+i = sub.add_parser("import")
+i.add_argument("data_dir"), i.add_argument("files", nargs="+"), i.set_defaults(fn=import_urls)
 g = sub.add_parser("grid")
 g.add_argument("data_dir"), g.add_argument("version"), g.add_argument("--key"), g.set_defaults(fn=grid)
 r = sub.add_parser("app")
