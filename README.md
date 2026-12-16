@@ -25,6 +25,12 @@ different host, edit the official grid's `manifestUrl` in the `hg-config` JSON b
 manifest and its referenced files must be available over HTTPS with cross-origin reads (CORS) enabled.
 Keep each release's `version.json`, `version.json.sig`, and `snapshots/` files together.
 
+The official grid is a Git submodule. After cloning this repository, initialize it with:
+
+```sh
+git submodule update --init --recursive
+```
+
 ## What visitors can do
 
 - Search, sort, filter, and switch between card and table layouts.

@@ -1,0 +1,3 @@
+[submodule "hexengird-data"]
+	path = hexengird-data
+	url = https://github.com/TheNeoNovo/hexengird-data.git
