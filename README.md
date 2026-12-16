@@ -6,7 +6,7 @@ rules of the network you use.
 
 | Component | Current value |
 |---|---|
-| Application | `1.1.0` |
+| Application | `1.2.0` |
 | Official grid | `2026.12.16.1` |
 | Current official listings | 1,000 |
 | Official manifest | <https://theneonovo.github.io/hexengird-data/version.json> |
@@ -34,13 +34,15 @@ git submodule update --init --recursive
 ## What visitors can do
 
 - Search, sort, filter, and switch between card and table layouts.
-- Open listing details, save favorites and searches, and pick a listing at random.
-- Export the current results as TXT, CSV, or JSON.
+- Open listings with shareable deep links, save searches, and pick a random match.
+- Keep personal notes and tags, mark visited or pinned listings, hide and restore listings, and revisit recent items.
+- Select multiple results to favorite, copy, export, or print them. Choose page size and compact card density.
+- Export the current results as TXT, CSV, or JSON, and back up or restore personal workspace data.
 - Add third-party grids by manifest URL. Custom grids are not reviewed by the Hub.
 - Use dark or light themes, turn off the animated background, and restore the previous cached grid.
 - Verify signed grid releases and, when configured, signed application updates.
 
-Favorites, preferences, saved searches, and cached grid data are stored in the visitor's browser.
+Favorites, notes, tags, visit history, preferences, saved searches, and cached grid data are stored in the visitor's browser.
 There is no account system or required application backend. The optional report, submission, and
 application-update integrations require services or manifests that you operate.
 
@@ -66,6 +68,29 @@ page, then Google Apps Script, then jsDelivr. It preserves metadata for an exact
 **Import replaces `list.txt` and the metadata entry list with the URLs in the input files.** Back up
 or include every listing you intend to keep. Review the resulting list and metadata before publishing;
 do not treat imported entries as vetted or safe.
+
+## Fetch website metadata
+
+The optional `enrich` command fetches HTML metadata from a small batch of public pages. It reads
+`title`, Open Graph and Twitter title/description, site name, author, language, keywords, canonical
+URL, and favicon URL. It does not run JavaScript, fetch page assets, or decide whether a site is
+safe or suitable.
+
+Run it explicitly from the repository root:
+
+```sh
+python3 publish.py enrich hexengird-data --limit 30 --delay 1
+```
+
+By default it processes at most 30 URLs from `list.txt`, one at a time, with a one-second delay.
+Use `--start 30` to continue with the next batch; each invocation is capped at 100 URLs. Page
+requests have an eight-second timeout and a 512 KiB response limit. Non-HTML responses, credentials,
+non-standard ports, and targets resolving to private or reserved addresses are rejected; redirects
+are checked too. This command makes outbound requests only when you run it. Review the URLs first.
+
+Existing curated titles and descriptions are preserved. Generated placeholder titles and missing
+metadata are filled in; `--overwrite` opts into replacing existing descriptive fields. The command
+records when and where metadata was fetched. Review its output and metadata changes before publishing.
 
 ## Maintain and publish the official grid
 
@@ -139,7 +164,7 @@ is required to authenticate and stage a downloadable update. Update the version 
 
 ```sh
 python3 publish.py app hexengird-hub.html RELEASE_DIR \
-  https://example.org/releases/1.1.1/hexengird-hub.html \
+  https://example.org/releases/1.2.1/hexengird-hub.html \
   --key private.pem --note "Describe the change"
 ```
 
@@ -180,3 +205,11 @@ include a submission API, staff dashboard, or scanning service.
 | [`hexengird-hub.html`](./hexengird-hub.html) | The complete static application and its `hg-config` block. |
 | [`publish.py`](./publish.py) | Key generation, URL import, grid publishing, and app update publishing. |
 | [`hexengird-data/`](./hexengird-data/) | Official grid data and release snapshots. |
+
+## Tests
+
+Run the publisher's focused tests with:
+
+```sh
+python3 -m unittest discover -s tests -v
+```

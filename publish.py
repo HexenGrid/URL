@@ -6,13 +6,16 @@ Requires Python 3.9+. Install `cryptography` for key generation and signing.
 Commands:
   keygen                       Create private.pem and print its public JWK.
   import DATA_DIR FILES...     Replace list and metadata from URL text files.
+  enrich DATA_DIR              Fetch public-page metadata for a bounded URL batch.
   grid DATA_DIR VERSION        Write a numbered snapshot and version manifest.
   app HTML OUT_DIR URL         Publish a signed application update.
 
 Never commit or share private.pem. See README.md for the full publishing workflow.
 """
-import argparse, base64, datetime, hashlib, json, pathlib, re, shutil, sys
-from urllib.parse import urlsplit, urlunsplit
+import argparse, base64, datetime, hashlib, http.client, ipaddress, json, pathlib, re, shutil, socket, sys, time
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 def normalize(line):
@@ -52,6 +55,180 @@ def keygen(_):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class PageMetadataParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.values = {}
+        self.title = []
+        self.heading = []
+        self.capture = None
+        self.heading_found = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "html" and attrs.get("lang"):
+            self.values["language"] = attrs["lang"]
+        if tag == "title":
+            self.capture = "title"
+        elif tag == "h1" and not self.heading_found:
+            self.heading_found = True
+            self.capture = "heading"
+        elif tag == "meta":
+            key = (attrs.get("property") or attrs.get("name") or "").strip().lower()
+            value = (attrs.get("content") or "").strip()
+            if key and value and key not in self.values:
+                self.values[key] = value
+        elif tag == "link":
+            rel = (attrs.get("rel") or "").lower().split()
+            href = attrs.get("href", "").strip()
+            if href and "canonical" in rel:
+                self.values.setdefault("canonical", href)
+            elif href and set(rel) & {"icon", "shortcut"}:
+                self.values.setdefault("icon", href)
+
+    def handle_endtag(self, tag):
+        if (tag == "title" and self.capture == "title") or (tag == "h1" and self.capture == "heading"):
+            self.capture = None
+
+    def handle_data(self, data):
+        if self.capture == "title":
+            self.title.append(data)
+        elif self.capture == "heading":
+            self.heading.append(data)
+
+
+def parse_page_metadata(source_url, content):
+    parser = PageMetadataParser()
+    parser.feed(content)
+    values = parser.values
+    title = (values.get("og:title") or values.get("twitter:title") or
+             "".join(parser.title) or "".join(parser.heading)).strip()
+    description = (values.get("og:description") or values.get("description") or
+                   values.get("twitter:description") or "").strip()
+    result = {}
+    if title:
+        result["title"] = title[:120]
+    if description:
+        result["description"] = description[:1000]
+    for key, source in (("siteName", "og:site_name"), ("author", "author"), ("language", "language")):
+        if values.get(source):
+            result[key] = values[source].strip()[:120]
+    keywords = values.get("keywords", "")
+    if keywords:
+        result["keywords"] = list(dict.fromkeys(
+            item.strip()[:60] for item in re.split(r"[,;]", keywords) if item.strip()
+        ))[:30]
+    for key, source in (("canonicalUrl", "canonical"), ("iconUrl", "icon")):
+        if values.get(source):
+            absolute = urljoin(source_url, values[source])
+            parsed = urlsplit(absolute)
+            if parsed.scheme in ("http", "https") and parsed.hostname and not parsed.username and not parsed.password:
+                result[key] = absolute[:2048]
+    return result
+
+
+def validate_public_target(url):
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Only public HTTP(S) pages without URL credentials can be fetched.")
+    port = parsed.port
+    expected_port = 80 if parsed.scheme == "http" else 443
+    if port not in (None, expected_port):
+        raise ValueError("Non-standard ports are not fetched.")
+    host = parsed.hostname.encode("idna").decode("ascii")
+    try:
+        addresses = {ipaddress.ip_address(host)}
+    except ValueError:
+        try:
+            addresses = {
+                ipaddress.ip_address(item[4][0].split("%", 1)[0])
+                for item in socket.getaddrinfo(host, port or expected_port,
+                                               type=socket.SOCK_STREAM)
+            }
+        except OSError as exc:
+            raise ValueError(f"Could not resolve {host}: {exc}") from exc
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("Private, reserved, and non-public network addresses are not fetched.")
+
+
+class PublicRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_public_target(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_page_metadata(url, timeout=8):
+    validate_public_target(url)
+    request = Request(url, headers={
+        "User-Agent": "HexenGird-Hub-Metadata/1.0 (manual maintainer request)",
+        "Accept": "text/html,application/xhtml+xml;q=0.9",
+    })
+    opener = build_opener(PublicRedirectHandler())
+    with opener.open(request, timeout=timeout) as response:
+        validate_public_target(response.geturl())
+        if response.headers.get_content_type() not in ("text/html", "application/xhtml+xml"):
+            raise ValueError("Page did not return HTML.")
+        raw = response.read(512 * 1024 + 1)
+        if len(raw) > 512 * 1024:
+            raise ValueError("HTML page exceeds the 512 KiB limit.")
+        charset = response.headers.get_content_charset() or "utf-8"
+        try:
+            content = raw.decode(charset, errors="replace")
+        except LookupError:
+            content = raw.decode("utf-8", errors="replace")
+        return response.geturl(), parse_page_metadata(response.geturl(), content)
+
+
+def enrich(a):
+    root = pathlib.Path(a.data_dir)
+    urls = [normalize(line) for line in (root / "list.txt").read_text("utf-8").splitlines() if line.strip()]
+    meta_path = root / "metadata.json"
+    meta = json.loads(meta_path.read_text("utf-8"))
+    if not isinstance(meta, dict) or meta.get("schemaVersion") != 1 or not isinstance(meta.get("entries"), list):
+        sys.exit("metadata.json has an unsupported format.")
+    if a.start < 0 or a.limit < 1 or a.limit > 100 or a.delay < 0 or a.delay > 60 or not 0 < a.timeout <= 30:
+        sys.exit("--start must be non-negative, --limit 1..100, --delay 0..60, and --timeout 0..30.")
+    entries = meta["entries"]
+    by_url = {normalize(entry["url"]): entry for entry in entries if isinstance(entry, dict) and entry.get("url")}
+    batch = urls[a.start:a.start + a.limit]
+    succeeded = 0
+    failed = 0
+    for index, url in enumerate(batch):
+        if index:
+            time.sleep(a.delay)
+        try:
+            source, found = fetch_page_metadata(url, a.timeout)
+        except (http.client.HTTPException, OSError, ValueError) as exc:
+            print(f"warning: could not read {url}: {exc}", file=sys.stderr)
+            failed += 1
+            continue
+        entry = by_url.get(url)
+        if entry is None:
+            entry = {"id": "site-" + hashlib.sha256(url.encode()).hexdigest()[:12], "url": url}
+            entries.append(entry)
+            by_url[url] = entry
+        title = found.get("title", "")
+        existing_title = str(entry.get("title") or "")
+        is_placeholder = not existing_title or existing_title == urlsplit(url).hostname or existing_title.startswith("Site ")
+        if title and (a.overwrite or is_placeholder):
+            entry["title"] = title
+        if found.get("description") and (a.overwrite or not entry.get("description")):
+            entry["description"] = found["description"]
+        for field in ("siteName", "author", "canonicalUrl", "iconUrl", "language"):
+            if found.get(field) and (a.overwrite or not entry.get(field)):
+                entry[field] = found[field]
+        if found.get("keywords"):
+            combined = list(dict.fromkeys([*entry.get("tags", []), *found["keywords"]]))
+            entry["tags"] = combined[:30]
+        entry["metadataSource"] = source
+        entry["metadataFetchedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        succeeded += 1
+        print(f"enriched: {url} — {entry.get('title', '(no title found)')}")
+    meta["entries"] = entries
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n", "utf-8")
+    print(f"Enrichment complete: {succeeded} fetched, {failed} failed, {len(batch)} attempted.")
 
 
 def import_urls(a):
@@ -201,10 +378,25 @@ sub = p.add_subparsers(required=True)
 sub.add_parser("keygen").set_defaults(fn=keygen)
 i = sub.add_parser("import")
 i.add_argument("data_dir"), i.add_argument("files", nargs="+"), i.set_defaults(fn=import_urls)
+e = sub.add_parser("enrich", help="Fetch page metadata for a small batch of public sites.")
+e.add_argument("data_dir")
+e.add_argument("--start", type=int, default=0, help="Zero-based start position in list.txt (default: 0).")
+e.add_argument("--limit", type=int, default=30, help="Maximum URLs to fetch; at most 100 (default: 30).")
+e.add_argument("--delay", type=float, default=1.0, help="Seconds between requests (default: 1).")
+e.add_argument("--timeout", type=float, default=8, help="Per-page timeout in seconds (default: 8).")
+e.add_argument("--overwrite", action="store_true", help="Replace existing title and descriptive metadata.")
+e.set_defaults(fn=enrich)
 g = sub.add_parser("grid")
 g.add_argument("data_dir"), g.add_argument("version"), g.add_argument("--key"), g.set_defaults(fn=grid)
 r = sub.add_parser("app")
 r.add_argument("html"), r.add_argument("out_dir"), r.add_argument("url")
 r.add_argument("--key", required=True), r.add_argument("--note", action="append"), r.set_defaults(fn=app)
-args = p.parse_args()
-args.fn(args)
+
+
+def main(argv=None):
+    args = p.parse_args(argv)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

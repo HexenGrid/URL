@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="hg-app" content="HexenGird Hub">
-<meta name="hg-version" content="1.1.0">
+<meta name="hg-version" content="1.2.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="HexenGird Hub: a community-maintained directory of browser game websites.">
@@ -64,6 +64,10 @@ summary{cursor:pointer;color:var(--dim);width:max-content}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere;transition:border-color .2s,box-shadow .2s}
 .card:hover,.card:focus-within{border-color:var(--accent);box-shadow:0 14px 40px -18px rgba(var(--hex),.7)}
+.compact .cards{gap:8px}.compact .card{padding:12px;gap:7px;border-radius:12px}
+.bulk-tools{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.note-preview{border-left:2px solid var(--accent);padding-left:8px}
+.card input[type=checkbox],th input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 .card .row:last-child{margin-top:auto;justify-content:space-between;flex-direction:row-reverse}
 .top{display:flex;gap:13px;align-items:center;min-width:0}
 .name{font-size:17px}
@@ -93,12 +97,19 @@ label.f>*{font-size:15px;color:var(--text)}
 .app{display:block}
 nav{position:fixed;inset:auto 0 0 0;height:auto;flex-direction:row;justify-content:space-around;gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);background:var(--solid)}
 .brand,nav .vers{display:none}
-nav a{flex:1;min-width:0;flex-direction:column;gap:2px;font-size:10px;padding:6px 0}
+nav{justify-content:flex-start;overflow-x:auto;overscroll-behavior-x:contain}
+nav a{flex:0 0 64px;min-width:0;flex-direction:column;gap:2px;font-size:10px;padding:6px 0}
 main{padding:18px 14px 100px}
 dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}
 .toast{bottom:80px}
 }
 @media(prefers-reduced-motion:reduce){*,::backdrop{animation:none!important;transition:none!important}}
+@media print{
+body{background:#fff!important;color:#111!important}
+.app{display:block}nav,#toast,.status,.bulk-tools,#main>*:not(#results){display:none!important}
+main{max-width:none;padding:0}.cards{display:block}.card{break-inside:avoid;border:1px solid #bbb;background:#fff;color:#111;box-shadow:none;margin:0 0 10px}
+#results button,#results input,#results a.open,.badge{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -117,7 +128,7 @@ dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}
 -->
 <script type="application/json" id="hg-config">
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "updateManifestUrl": "",
   "updatePublicKey": null,
   "submissionUrl": "",
@@ -144,7 +155,7 @@ dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}
 <script>
 "use strict";
 const CFG = JSON.parse(document.getElementById("hg-config").textContent);
-const APP = "HexenGird Hub", SCHEMA = 1, PAGE = 48;
+const APP = "HexenGird Hub", SCHEMA = 1;
 const LIMIT = { manifest: 100e3, list: 2e6, metadata: 8e6, app: 3e6 };
 
 /* ---------- DOM (text only, never innerHTML) ---------- */
@@ -278,6 +289,10 @@ function buildEntries(listText, meta) {
     return {
       url, domain, order, hasMeta: byUrl.has(url), id: str(m.id, 80) || url,
       title: str(m.title, 120) || domain, description: str(m.description, 1000),
+      siteName: str(m.siteName, 120), author: str(m.author, 120),
+      canonicalUrl: str(m.canonicalUrl, 2048), iconUrl: str(m.iconUrl, 2048),
+      language: str(m.language, 30), metadataSource: str(m.metadataSource, 2048),
+      metadataFetchedAt: str(m.metadataFetchedAt, 40),
       categories: arr(m.categories), tags: arr(m.tags), technologies: arr(m.technologies),
       score, confidence: score ? str(c.confidence, 20) || "Unknown" : "", basis: score ? str(c.status, 20) || "Unknown" : "",
       factors: arr(c.factors),
@@ -335,13 +350,32 @@ const SAMPLE = {
 
 /* ---------- State ---------- */
 const S = {
-  view: "directory", custom: [], favs: {}, saved: [], prefs: { theme: "dark", layout: "cards", auto: true },
+  view: "directory", custom: [], favs: {}, saved: [],
+  personal: { notes: {}, tags: {}, visited: {}, pinned: {}, hidden: {}, recent: [] },
+  selected: new Set(), reverse: false,
+  prefs: { theme: "dark", layout: "cards", density: "comfortable", pageSize: 48, auto: true },
   gridId: null, data: null, status: { kind: "", msg: "Loading…" }, q: "", f: {}, sort: "order", page: 1,
   update: { state: "idle", msg: "Not checked yet." }, token: 0
 };
 const grids = () => [...CFG.grids, ...S.custom];
 const grid = () => grids().find(g => g.id === S.gridId) || grids()[0];
 const cacheKey = g => `grid:${g.id}:${g.manifestUrl}`;
+const personalKey = e => e.url;
+const personalTags = e => S.personal.tags[personalKey(e)] || [];
+async function savePersonal() { await save("personal", S.personal); }
+function setPersonal(field, e, value) {
+  const key = personalKey(e), map = S.personal[field];
+  if (value) map[key] = value; else delete map[key];
+  savePersonal();
+}
+function recordViewed(e) {
+  const key = personalKey(e);
+  S.personal.recent = [key, ...S.personal.recent.filter(x => x !== key)].slice(0, 100);
+  savePersonal();
+}
+function markVisited(e) { setPersonal("visited", e, Date.now()); }
+function togglePinned(e) { setPersonal("pinned", e, !S.personal.pinned[personalKey(e)]); }
+function toggleHidden(e) { setPersonal("hidden", e, !S.personal.hidden[personalKey(e)]); }
 function trust(g) {
   if (g.type === "custom") return ["Custom, third party", "warn"];
   if (!g.manifestUrl) return ["Sample data", "warn"];
@@ -354,7 +388,7 @@ const badge = ([label, cls]) => h("span", { class: "badge " + cls }, label);
 async function openGrid(id) {
   const token = ++S.token;
   S.gridId = grids().some(g => g.id === id) ? id : grids()[0].id;
-  S.page = 1; S.f = {};
+  S.page = 1; S.f = {}; S.selected.clear();
   const g = grid();
   save("lastGrid", S.gridId);
   if (!g.manifestUrl) {
@@ -409,21 +443,33 @@ const FILTERS = [
   ["confidence", "Confidence", e => [e.confidence || "Not assessed"]], ["mobile", "Mobile", e => [e.mobile]],
   ["rating", "Content rating", e => [e.rating]]
 ];
-const SORTS = { order: "List order", title: "Name", added: "Recently added", updated: "Recently updated", scanned: "Last scanned", score: "Compatibility", availability: "Availability", category: "Category", verification: "Verification" };
-function results(favOnly) {
+const SORTS = { order: "List order", title: "Name", domain: "Domain", siteName: "Website name", added: "Recently added", updated: "Recently updated", scanned: "Last scanned", metadataFetchedAt: "Metadata fetched", score: "Compatibility", availability: "Availability", category: "Category", verification: "Verification" };
+function results(mode = "all") {
   const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
   const list = (S.data?.entries || []).filter(e => {
-    if (favOnly && !S.favs[e.url]) return false;
-    const hay = [e.title, e.domain, e.url, e.description, ...e.categories, ...e.tags, ...e.technologies].join(" ").toLowerCase();
+    const key = personalKey(e);
+    if (mode === "favorites" && !S.favs[e.url]) return false;
+    if (mode === "recent" && !S.personal.recent.includes(key)) return false;
+    if (mode === "pinned" && !S.personal.pinned[key]) return false;
+    if (mode === "hidden" ? !S.personal.hidden[key] : S.personal.hidden[key]) return false;
+    const hay = [e.title, e.siteName, e.author, e.domain, e.url, e.canonicalUrl, e.description,
+      ...e.categories, ...e.tags, ...e.technologies, ...personalTags(e)].join(" ").toLowerCase();
     if (!terms.every(t => hay.includes(t))) return false;
+    if (S.f.domain && !e.domain.toLowerCase().includes(S.f.domain.toLowerCase())) return false;
     if (S.f.score && !(e.score >= +S.f.score)) return false;
     if (S.f.days && !(Date.now() - Date.parse(e.scanned) <= S.f.days * 864e5)) return false;
+    if (S.f.metadata === "description" && e.description) return false;
+    if (S.f.metadata === "website-name" && e.siteName) return false;
+    if (S.f.metadata === "missing-entry" && e.hasMeta) return false;
     return FILTERS.every(([k, , get]) => !S.f[k] || get(e).includes(S.f[k]));
   });
   const k = S.sort, val = e => k === "category" ? e.categories[0] || "" : e[k];
-  if (k !== "order") list.sort((a, b) =>
-    ["added", "updated", "scanned"].includes(k) ? String(val(b)).localeCompare(String(val(a))) :
-    k === "score" ? (b.score || 0) - (a.score || 0) : String(val(a)).localeCompare(String(val(b))));
+  if (k !== "order") list.sort((a, b) => {
+    let order = k === "score" ? (b.score || 0) - (a.score || 0) : String(val(a) || "").localeCompare(String(val(b) || ""), undefined, { numeric: true, sensitivity: "base" });
+    if (["added", "updated", "scanned", "metadataFetchedAt"].includes(k)) order = -order;
+    return S.reverse ? -order : order;
+  });
+  if (mode === "recent") list.sort((a, b) => S.personal.recent.indexOf(a.url) - S.personal.recent.indexOf(b.url));
   return list;
 }
 
@@ -431,6 +477,18 @@ function results(favOnly) {
 async function toggleFav(e) {
   S.favs[e.url] ? delete S.favs[e.url] : S.favs[e.url] = e.title;
   await save("favs", S.favs);
+}
+function selectEntry(e, enabled) {
+  enabled ? S.selected.add(e.url) : S.selected.delete(e.url);
+  drawResults();
+}
+async function setFavorites(entries, enabled) {
+  for (const e of entries) {
+    if (enabled) S.favs[e.url] = e.title;
+    else delete S.favs[e.url];
+  }
+  await save("favs", S.favs);
+  drawResults();
 }
 async function copy(t, msg = "Copied.") {
   try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt("Copy this:", t); }
@@ -440,13 +498,88 @@ function download(name, content, type = "text/plain") {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 const csvCell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-function exportList(kind) {
-  const list = results(false);
+function exportList(kind, list = results()) {
   if (kind === "txt") return download("list.txt", list.map(e => e.url).join("\n") + "\n");
   if (kind === "json") return download("directory.json", JSON.stringify(list, null, 2), "application/json");
-  download("directory.csv", [["title", "url", "categories", "tags"], ...list.map(e => [e.title, e.url, e.categories.join("; "), e.tags.join("; ")])].map(r => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
+  download("directory.csv", [["title", "url", "siteName", "author", "categories", "tags"], ...list.map(e => [e.title, e.url, e.siteName, e.author, e.categories.join("; "), e.tags.join("; ")])].map(r => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
 }
-const openLink = e => h("a", { href: e.url, target: "_blank", rel: "noopener noreferrer", class: "open", "aria-label": "Open " + e.title + " in a new tab" }, "Open site");
+function workspaceBackup() {
+  download("hexengird-workspace.json", JSON.stringify({
+    schemaVersion: 1, favorites: S.favs, savedSearches: S.saved, preferences: S.prefs,
+    personal: S.personal, customGrids: S.custom
+  }, null, 2), "application/json");
+}
+function workspaceData(value) {
+  const record = v => v && typeof v === "object" && !Array.isArray(v);
+  if (!record(value) || value.schemaVersion !== 1) throw Error("Unsupported workspace backup.");
+  const favorites = {};
+  if (record(value.favorites)) for (const [url, title] of Object.entries(value.favorites))
+    if (typeof url === "string" && typeof title === "string") favorites[url.slice(0, 2048)] = title.slice(0, 120);
+  const filterKeys = new Set([...FILTERS.map(([key]) => key), "domain", "metadata", "score", "days"]);
+  const savedSearches = Array.isArray(value.savedSearches) ? value.savedSearches.filter(x =>
+    record(x) && typeof x.name === "string" && typeof x.q === "string" && record(x.f)).slice(0, 100).map(x => ({
+      name: x.name.slice(0, 40),
+      q: x.q.slice(0, 300),
+      f: Object.fromEntries(Object.entries(x.f)
+        .filter(([key, item]) => filterKeys.has(key) && typeof item === "string")
+        .map(([key, item]) => [key, item.slice(0, 120)])),
+      sort: Object.hasOwn(SORTS, x.sort) ? x.sort : "order",
+      reverse: x.reverse === true
+    })) : [];
+  const preferences = record(value.preferences) ? value.preferences : {};
+  const personalSource = record(value.personal) ? value.personal : {};
+  const personal = { notes: {}, tags: {}, visited: {}, pinned: {}, hidden: {}, recent: [] };
+  for (const key of ["notes", "tags", "visited", "pinned", "hidden"])
+    if (record(personalSource[key])) for (const [url, item] of Object.entries(personalSource[key])) {
+      if (typeof url !== "string" || url.length > 2048) continue;
+      if (key === "notes" && typeof item === "string") personal.notes[url] = item.slice(0, 2000);
+      if (key === "tags" && Array.isArray(item)) personal.tags[url] = item.filter(x => typeof x === "string").slice(0, 20).map(x => x.slice(0, 40));
+      if (key === "visited" && Number.isFinite(item)) personal.visited[url] = item;
+      if ((key === "pinned" || key === "hidden") && item) personal[key][url] = true;
+    }
+  if (Array.isArray(personalSource.recent)) personal.recent = personalSource.recent.filter(x => typeof x === "string").slice(0, 100);
+  const customGrids = Array.isArray(value.customGrids) ? value.customGrids.filter(g =>
+    record(g) && typeof g.id === "string" && typeof g.manifestUrl === "string" && typeof g.name === "string")
+    .slice(0, 50).map(g => ({ id: g.id.slice(0, 80), manifestUrl: safeSource(g.manifestUrl),
+      name: g.name.slice(0, 60), type: "custom", publicKey: null })) : [];
+  return { favorites, savedSearches, preferences, personal, customGrids };
+}
+async function restoreWorkspace(file) {
+  if (!file || file.size > 1e6) throw Error("Choose a workspace backup no larger than 1 MB.");
+  let parsed;
+  try { parsed = JSON.parse(await file.text()); } catch { throw Error("Workspace file is not valid JSON."); }
+  const data = workspaceData(parsed);
+  S.favs = data.favorites; S.saved = data.savedSearches; S.personal = data.personal; S.custom = data.customGrids;
+  const preferences = data.preferences;
+  S.prefs = { ...S.prefs,
+    ...( ["dark", "light"].includes(preferences.theme) ? { theme: preferences.theme } : {}),
+    ...( ["cards", "table"].includes(preferences.layout) ? { layout: preferences.layout } : {}),
+    ...( ["comfortable", "compact"].includes(preferences.density) ? { density: preferences.density } : {}),
+    ...( [24, 48, 96].includes(Number(preferences.pageSize)) ? { pageSize: Number(preferences.pageSize) } : {}),
+    ...( typeof preferences.auto === "boolean" ? { auto: preferences.auto } : {}),
+    ...( typeof preferences.motion === "boolean" ? { motion: preferences.motion } : {})
+  };
+  await Promise.all([
+    save("favs", S.favs), save("saved", S.saved), save("personal", S.personal),
+    save("custom", S.custom), save("prefs", S.prefs)
+  ]);
+}
+const openLink = e => h("a", { href: e.url, target: "_blank", rel: "noopener noreferrer", class: "open", "aria-label": "Open " + e.title + " in a new tab", onclick: () => markVisited(e) }, "Open site");
+function shareEntry(e) {
+  const u = new URL(location.href);
+  u.search = "";
+  u.searchParams.set("grid", S.gridId);
+  u.searchParams.set("entry", e.id);
+  u.hash = "directory";
+  copy(u.href, "Listing link copied.");
+}
+function closeDetail() {
+  $("#detail").close();
+  S.detailUrl = null;
+  const u = new URL(location.href);
+  u.searchParams.delete("entry");
+  history.replaceState(null, "", u);
+}
 function favButton(e) {
   const b = h("button", { "aria-label": "Favorite " + e.title, "aria-pressed": String(!!S.favs[e.url]), onclick: async () => {
     await toggleFav(e); b.textContent = S.favs[e.url] ? "★" : "☆"; b.setAttribute("aria-pressed", String(!!S.favs[e.url]));
@@ -462,14 +595,37 @@ function report(e, kind) {
   } else copy(body + "\nDetails: ", "Report text copied. Send it to the grid maintainer.");
 }
 function showDetail(e) {
+  recordViewed(e);
+  S.detailUrl = e.url;
+  const address = new URL(location.href);
+  address.searchParams.set("grid", S.gridId);
+  address.searchParams.set("entry", e.id);
+  address.hash = "directory";
+  history.replaceState(null, "", address);
   const d = $("#detail");
   const row = (k, v) => [h("dt", {}, k), h("dd", {}, v)];
   const many = a => a.length ? h("ul", {}, a.map(x => h("li", {}, x))) : "None recorded";
+  const note = h("textarea", { "aria-label": "Personal note for " + e.title, maxlength: "2000", onchange: ev => {
+    const value = ev.target.value.trim().slice(0, 2000);
+    setPersonal("notes", e, value);
+  } }, S.personal.notes[personalKey(e)] || "");
+  const tags = h("input", { "aria-label": "Personal tags for " + e.title, value: personalTags(e).join(", "), placeholder: "e.g. revisit, co-op" });
   d.replaceChildren(
-    h("div", { class: "row" }, h("h1", { style: "flex:1" }, e.title), h("button", { onclick: () => d.close() }, "Close")),
+    h("div", { class: "row" }, h("h1", { style: "flex:1" }, e.title), h("button", { onclick: closeDetail }, "Close")),
     badge(trust(grid())), h("p", {}, e.url), h("p", {}, e.description || "No description."),
-    h("div", { class: "row" }, openLink(e), favButton(e), h("button", { onclick: () => copy(e.url) }, "Copy URL")),
+    h("div", { class: "row" }, openLink(e), favButton(e),
+      h("button", { onclick: () => copy(e.url) }, "Copy URL"),
+      h("button", { onclick: () => shareEntry(e) }, "Share listing"),
+      h("button", { "aria-pressed": String(!!S.personal.pinned[personalKey(e)]), onclick: () => { togglePinned(e); showDetail(e); } }, S.personal.pinned[personalKey(e)] ? "Unpin" : "Pin"),
+      h("button", { onclick: ev => { markVisited(e); ev.currentTarget.textContent = "Visit again"; toast("Marked as visited."); } }, S.personal.visited[personalKey(e)] ? "Visit again" : "Mark visited"),
+      h("button", { onclick: () => { toggleHidden(e); closeDetail(); render(); } }, S.personal.hidden[personalKey(e)] ? "Restore listing" : "Hide listing")),
     h("dl", {},
+      row("Website name", e.siteName || "Not provided"), row("Author", e.author || "Not provided"),
+      row("Language", e.language || "Unknown"), row("Canonical page", e.canonicalUrl || "Not provided"),
+      row("Icon URL", e.iconUrl || "Not provided"),
+      row("Last visited", S.personal.visited[personalKey(e)] ? when(S.personal.visited[personalKey(e)]) : "Not visited"),
+      row("Metadata fetched", e.metadataFetchedAt ? when(e.metadataFetchedAt) : "Not fetched"),
+      row("Metadata source", e.metadataSource || "Grid metadata"),
       row("Categories", e.categories.join(", ") || "None"), row("Tags", e.tags.join(", ") || "None"),
       row("Technologies", e.technologies.join(", ") || "Unknown"),
       row("Compatibility", e.score ? `${e.score}/10 (${e.basis})` : "Not assessed"),
@@ -477,10 +633,16 @@ function showDetail(e) {
       row("Verification", e.verification), row("Availability", e.availability), row("Mobile", e.mobile),
       row("Content rating", e.rating), row("Last scanned", e.scanned || "Never"),
       row("Scan history", many(e.scans)), row("Community reports", many(e.reports)), row("Change history", many(e.changes))),
+    h("h2", {}, "Your notes"), h("label", { class: "f" }, "Private note (stored only in this browser)", note),
+    h("label", { class: "f" }, "Personal tags (comma-separated)", tags),
+    h("button", { onclick: () => {
+      const value = tags.value.split(",").map(x => x.trim().slice(0, 40)).filter(Boolean);
+      setPersonal("tags", e, [...new Set(value)].slice(0, 20)); drawResults(); toast("Personal tags saved.");
+    } }, "Save personal tags"),
     h("div", { class: "row" },
       h("button", { onclick: () => report(e, "Incorrect information") }, "Report a problem"),
       h("button", { onclick: () => report(e, "Suggested correction") }, "Suggest a correction")));
-  d.showModal();
+  if (!d.open) d.showModal();
 }
 
 /* ---------- Icons and monograms ---------- */
@@ -490,7 +652,10 @@ const ICONS = {
   grids: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", favorites: "M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200-5.600-3.100-5.600 3.100 1.200-6.200L3 9.500l6.300-.800z",
   submissions: "M12 5v14M5 12h14", updates: "M20 12a8 8 0 1 1-2.300-5.700M20 3v4h-4",
   about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.500v.500",
-  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"
+  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6",
+  recent: "M12 8v5l3 2M21 12a9 9 0 1 1-3-6.7M21 3v5h-5",
+  pinned: "M8 3h8l-1 6 4 4v2h-6v6l-2-2-2-4H5v-2l4-4z",
+  hidden: "M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.7 10.7 0 0 1 12 5c5 0 9 4.5 10 7a11 11 0 0 1-3 4.3M6.2 6.2A12 12 0 0 0 2 12c1 2.5 5 7 10 7 1.2 0 2.3-.3 3.3-.7"
 };
 function icon(name) {
   const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
@@ -544,25 +709,56 @@ const Backdrop = (() => {
 /* ---------- Views ---------- */
 function drawResults() {
   const out = $("#results"); if (!out) return;
-  const fav = S.view === "favorites", list = results(fav);
-  const pages = Math.max(1, Math.ceil(list.length / PAGE)); S.page = Math.min(S.page, pages);
-  const slice = list.slice((S.page - 1) * PAGE, S.page * PAGE);
+  const mode = ["favorites", "recent", "pinned", "hidden"].includes(S.view) ? S.view : "all";
+  const list = results(mode), pageSize = S.prefs.pageSize;
+  const pages = Math.max(1, Math.ceil(list.length / pageSize)); S.page = Math.min(S.page, pages);
+  const slice = list.slice((S.page - 1) * pageSize, S.page * pageSize);
+  const picked = list.filter(e => S.selected.has(e.url));
   const name = e => h("button", { class: "link", onclick: () => showDetail(e) }, e.title);
   const score = e => e.score ? `${e.score}/10` : "Not assessed";
+  const pick = e => h("input", { type: "checkbox", checked: S.selected.has(e.url), "aria-label": "Select " + e.title,
+    onchange: ev => selectEntry(e, ev.target.checked) });
+  const markers = e => [
+    S.personal.pinned[e.url] ? h("span", { class: "badge ok" }, "Pinned") : "",
+    S.personal.visited[e.url] ? h("span", { class: "badge" }, "Visited") : "",
+    personalTags(e).map(t => h("span", { class: "badge" }, t))
+  ];
   let body;
-  if (!list.length) body = h("div", { class: "empty" }, !S.data ? "No data to show yet." : fav ? "No favorites in this grid match. Use ☆ to add one." : "Nothing matches. Clear the search or filters.");
+  if (!list.length) body = h("div", { class: "empty" }, !S.data ? "No data to show yet." :
+    mode === "hidden" ? "No hidden listings." : mode === "recent" ? "No recently viewed listings." :
+    mode === "pinned" ? "No pinned listings yet." : mode === "favorites" ? "No favorites match. Use ☆ to add one." : "Nothing matches. Clear the search or filters.");
   else if (S.prefs.layout === "table") body = h("div", { class: "scroll" }, h("table", {},
-    h("thead", {}, h("tr", {}, ["Name", "Categories", "Compatibility", "Status", ""].map(t => h("th", {}, t)))),
+    h("thead", {}, h("tr", {},
+      h("th", {}, h("input", { type: "checkbox", checked: list.length > 0 && list.every(e => S.selected.has(e.url)),
+        "aria-label": "Select all filtered listings", onchange: ev => {
+          if (ev.target.checked) list.forEach(e => S.selected.add(e.url)); else list.forEach(e => S.selected.delete(e.url));
+          drawResults();
+        } })),
+      ["Name", "Website", "Categories", "Compatibility", "Status", ""].map(t => h("th", {}, t)))),
     h("tbody", {}, slice.map(e => h("tr", {},
-      h("td", {}, h("div", { class: "top" }, mark(e), h("div", {}, name(e), h("div", { class: "dim" }, e.domain)))), h("td", {}, e.categories.join(", ")),
+      h("td", {}, pick(e)), h("td", {}, h("div", { class: "top" }, mark(e), h("div", {}, name(e), h("div", { class: "dim" }, e.domain)))),
+      h("td", {}, e.siteName || "—"), h("td", {}, e.categories.join(", ")),
       h("td", {}, score(e)), h("td", {}, `${e.availability} · ${e.verification}`),
       h("td", {}, h("div", { class: "row" }, favButton(e), openLink(e))))))));
   else body = h("div", { class: "cards" }, slice.map(e => h("article", { class: "card" },
-    h("div", { class: "top" }, mark(e), h("div", {}, h("div", { class: "name" }, name(e)), h("div", { class: "dim" }, e.domain))), e.description ? h("div", {}, e.description) : "",
-    h("div", { class: "row" }, [...e.categories, ...e.technologies].slice(0, 4).map(t => h("span", { class: "badge" }, t))),
-    h("div", { class: "row" }, favButton(e), openLink(e)))));
+    h("div", { class: "top" }, pick(e), mark(e), h("div", {}, h("div", { class: "name" }, name(e)), h("div", { class: "dim" }, e.siteName || e.domain))),
+    e.description ? h("div", {}, e.description) : "",
+    h("div", { class: "row" }, [...e.categories, ...e.technologies].slice(0, 4).map(t => h("span", { class: "badge" }, t)), markers(e)),
+    S.personal.notes[e.url] ? h("p", { class: "dim note-preview" }, "Your note: " + S.personal.notes[e.url].slice(0, 120)) : "",
+    h("div", { class: "row" }, mode === "hidden" ? h("button", { onclick: () => { toggleHidden(e); drawResults(); } }, "Restore") : "",
+      favButton(e), openLink(e)))));
   const go = n => () => { S.page = n; drawResults(); };
-  out.replaceChildren(h("p", { class: "dim" }, `${list.length} of ${S.data?.entries.length || 0} ${S.data?.entries.length === 1 ? "site" : "sites"}`), body,
+  out.classList.toggle("compact", S.prefs.density === "compact");
+  const toolbar = h("div", { class: "row bar bulk-tools" },
+    h("span", { class: "dim" }, `${picked.length} selected`),
+    h("button", { onclick: () => { list.forEach(e => S.selected.add(e.url)); drawResults(); }, disabled: !list.length }, "Select all filtered"),
+    h("button", { onclick: () => { S.selected.clear(); drawResults(); }, disabled: !picked.length }, "Clear selection"),
+    h("button", { onclick: () => setFavorites(picked, true), disabled: !picked.length }, "Favorite selected"),
+    h("button", { onclick: () => setFavorites(picked, false), disabled: !picked.length }, "Unfavorite selected"),
+    h("button", { onclick: () => copy(picked.map(e => e.url).join("\n"), "Selected URLs copied."), disabled: !picked.length }, "Copy selected URLs"),
+    ...["txt", "json", "csv"].map(kind => h("button", { onclick: () => exportList(kind, picked), disabled: !picked.length }, `Export selected ${kind.toUpperCase()}`)),
+    h("button", { onclick: () => window.print(), disabled: !slice.length }, "Print this page"));
+  out.replaceChildren(h("p", { class: "dim" }, `${list.length} matching · ${S.data?.entries.length || 0} total · page ${S.page} of ${pages}`), toolbar, body,
     pages > 1 ? h("div", { class: "row bar" },
       h("button", { disabled: S.page === 1, onclick: go(S.page - 1) }, "Previous"), `Page ${S.page} of ${pages}`,
       h("button", { disabled: S.page === pages, onclick: go(S.page + 1) }, "Next")) : "");
@@ -572,34 +768,72 @@ function select(label, value, options, onchange) {
   return h("select", { "aria-label": label, value, onchange: ev => onchange(ev.target.value) },
     options.map(([v, t]) => h("option", { value: v }, t)));
 }
-function directory(fav) {
+function shareSearch() {
+  const u = new URL(location.href);
+  u.search = "";
+  u.searchParams.set("grid", S.gridId);
+  if (S.q) u.searchParams.set("q", S.q);
+  if (Object.keys(S.f).length) u.searchParams.set("filters", JSON.stringify(S.f));
+  if (S.sort !== "order") u.searchParams.set("sort", S.sort);
+  if (S.reverse) u.searchParams.set("reverse", "1");
+  u.hash = "#" + S.view;
+  copy(u.href, "Search link copied.");
+}
+function showShortcutHelp() {
+  const d = $("#detail");
+  d.replaceChildren(
+    h("div", { class: "row" }, h("h1", { style: "flex:1" }, "Keyboard shortcuts"), h("button", { onclick: closeDetail }, "Close")),
+    h("ul", {},
+      h("li", {}, h("kbd", {}, "/"), " Focus the search field"),
+      h("li", {}, h("kbd", {}, "?"), " Show this shortcut guide"),
+      h("li", {}, h("kbd", {}, "←"), " Previous listing while details are open"),
+      h("li", {}, h("kbd", {}, "→"), " Next listing while details are open"),
+      h("li", {}, h("kbd", {}, "Esc"), " Close the dialog")
+    )
+  );
+  d.showModal();
+}
+function directory(mode = "all") {
   const g = grid(), all = S.data?.entries || [];
   const reset = () => { S.page = 1; drawResults(); };
   const filters = FILTERS.map(([k, label, get]) => select(label, S.f[k] || "",
     [["", label + ": any"], ...[...new Set(all.flatMap(get))].sort().map(v => [v, v])], v => { S.f[k] = v; reset(); }));
+  const title = { all: "Directory", favorites: "Favorites", recent: "Recently viewed", pinned: "Pinned listings", hidden: "Hidden listings" }[mode];
   return [
     h("header", { class: "head" },
-      h("div", {}, h("h1", {}, fav ? "Favorites" : "Directory"), h("p", { class: "dim" }, fav ? "The sites you starred, saved in this browser." : "Browser game sites from the grid you choose.")),
+      h("div", {}, h("h1", {}, title), h("p", { class: "dim" }, "Personal notes, tags, visits, pins, and hidden listings stay in this browser.")),
       h("div", { class: "row" },
         select("Grid", g.id, grids().map(x => [x.id, x.type === "custom" ? "Custom: " + x.name : x.name]), openGrid),
         badge(trust(g)), g.manifestUrl ? h("button", { onclick: () => { toast("Checking grid…"); checkGrid(); } }, "Check now") : "")),
     h("div", { class: "row search" },
-      h("input", { type: "search", placeholder: "Search sites and tags", "aria-label": "Search", value: S.q, oninput: ev => { S.q = ev.target.value; reset(); } }),
+      h("input", { type: "search", placeholder: "Search title, site, author, domain, tags…", "aria-label": "Search", value: S.q, oninput: ev => { S.q = ev.target.value; reset(); } }),
+      h("input", { type: "search", placeholder: "Filter by domain", "aria-label": "Filter by domain", value: S.f.domain || "", oninput: ev => { S.f.domain = ev.target.value; reset(); } }),
       select("Sort", S.sort, Object.entries(SORTS), v => { S.sort = v; reset(); }),
+      h("button", { "aria-pressed": String(S.reverse), onclick: () => { S.reverse = !S.reverse; reset(); } }, S.reverse ? "Restore sort order" : "Reverse sort order"),
       select("Layout", S.prefs.layout, [["cards", "Cards"], ["table", "Table"]], v => { S.prefs.layout = v; save("prefs", S.prefs); drawResults(); })),
+    h("div", { class: "row bar" },
+      select("Results per page", String(S.prefs.pageSize), [["24", "24 per page"], ["48", "48 per page"], ["96", "96 per page"]], v => {
+        S.prefs.pageSize = Number(v); S.page = 1; save("prefs", S.prefs); drawResults();
+      }),
+      select("Card density", S.prefs.density, [["comfortable", "Comfortable cards"], ["compact", "Compact cards"]], v => {
+        S.prefs.density = v; save("prefs", S.prefs); drawResults();
+      })),
     h("details", { open: Object.values(S.f).some(Boolean) }, h("summary", {}, "Filters"),
       h("div", { class: "row bar" }, filters,
         select("Minimum score", S.f.score || "", [["", "Score: any"], ...[3, 5, 7, 9].map(n => [String(n), n + "+"])], v => { S.f.score = v; reset(); }),
         select("Scanned within", S.f.days || "", [["", "Scanned: any time"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]], v => { S.f.days = v; reset(); }),
-        h("button", { onclick: () => { S.f = {}; S.q = ""; render(); } }, "Clear"))),
+        select("Metadata completeness", S.f.metadata || "", [["", "Metadata: any"], ["description", "Missing description"], ["website-name", "Missing website name"], ["missing-entry", "Missing metadata record"]], v => { S.f.metadata = v; reset(); }),
+        h("button", { onclick: () => { S.f = {}; S.q = ""; S.reverse = false; S.page = 1; render(); } }, "Clear filters"))),
     h("div", { class: "row bar" },
-      h("button", { onclick: () => { const l = results(fav); if (l.length) showDetail(l[Math.floor(Math.random() * l.length)]); else toast("No sites to pick from."); } }, "Pick one for me"),
+      h("button", { onclick: () => { const l = results(mode); if (l.length) showDetail(l[Math.floor(Math.random() * l.length)]); else toast("No sites to pick from."); } }, "Pick one for me"),
+      h("button", { onclick: shareSearch }, "Share this search"),
+      h("button", { onclick: showShortcutHelp }, "Keyboard shortcuts"),
       h("button", { onclick: async () => {
         const n = prompt("Name this search:", S.q || "My filters"); if (!n) return;
-        S.saved.push({ name: n.slice(0, 40), q: S.q, f: { ...S.f }, sort: S.sort }); await save("saved", S.saved); render();
+        S.saved.push({ name: n.slice(0, 40), q: S.q, f: { ...S.f }, sort: S.sort, reverse: S.reverse }); await save("saved", S.saved); render();
       } }, "Save search"),
       S.saved.map((s, i) => h("span", { class: "row" },
-        h("button", { onclick: () => { S.q = s.q; S.f = { ...s.f }; S.sort = s.sort; S.page = 1; render(); } }, s.name),
+        h("button", { onclick: () => { S.q = s.q; S.f = { ...s.f }; S.sort = s.sort; S.reverse = !!s.reverse; S.page = 1; render(); } }, s.name),
         h("button", { "aria-label": "Delete saved search " + s.name, onclick: async () => { S.saved.splice(i, 1); await save("saved", S.saved); render(); } }, "×")))),
     h("div", { id: "results" })
   ];
@@ -739,12 +973,27 @@ function about() {
     h("p", {}, "The last successfully verified copy of each grid is cached in this browser. Browser storage can be cleared, so it is not a backup.")];
 }
 function settings() {
+  const backup = h("input", { type: "file", accept: "application/json,.json", onchange: async () => {
+    const file = backup.files[0]; if (!file) return;
+    try {
+      await restoreWorkspace(file);
+      document.documentElement.dataset.theme = S.prefs.theme;
+      Backdrop.set(S.prefs.motion !== false);
+      await openGrid(grids().some(g => g.id === S.gridId) ? S.gridId : CFG.defaultGrid);
+      toast("Workspace backup restored.");
+    } catch (e) { toast(e.message); }
+    backup.value = "";
+  } });
   return [h("h1", {}, "Settings"),
     h("label", { class: "f" }, "Theme", select("Theme", S.prefs.theme, [["dark", "Dark"], ["light", "Light"]], v => { S.prefs.theme = v; save("prefs", S.prefs); document.documentElement.dataset.theme = v; Backdrop.set(S.prefs.motion !== false); })),
     h("label", { class: "f" }, "Signed application updates", select("Updates", S.prefs.auto ? "1" : "0", [["1", "Download automatically"], ["0", "Only notify me"]], v => { S.prefs.auto = v === "1"; save("prefs", S.prefs); })),
     h("label", { class: "f" }, "Animated background", select("Background", S.prefs.motion === false ? "0" : "1", [["1", "On"], ["0", "Off"]], v => { S.prefs.motion = v === "1"; save("prefs", S.prefs); Backdrop.set(S.prefs.motion); })),
     h("h2", {}, "Export current results"),
-    h("div", { class: "row" }, ["txt", "csv", "json"].map(k => h("button", { onclick: () => exportList(k) }, k.toUpperCase()))),
+    h("div", { class: "row" }, ["txt", "csv", "json"].map(k => h("button", { onclick: () => exportList(k, results(S.view)) }, k.toUpperCase()))),
+    h("h2", {}, "Workspace backup"),
+    h("p", { class: "dim" }, "Back up favorites, saved searches, personal notes and tags, preferences, and custom grid URLs."),
+    h("div", { class: "row" }, h("button", { onclick: workspaceBackup }, "Download workspace backup"),
+      h("label", { class: "f" }, "Restore workspace backup", backup)),
     h("h2", {}, "Cached data"),
     h("div", { class: "row" },
       h("button", { onclick: async () => {
@@ -759,7 +1008,11 @@ function settings() {
       } }, "Clear everything"))];
 }
 
-const VIEWS = { directory: () => directory(false), grids: gridsView, favorites: () => directory(true), ...(CFG.submissionUrl ? { submissions } : {}), updates, about, settings };
+const VIEWS = {
+  directory: () => directory("all"), grids: gridsView, favorites: () => directory("favorites"),
+  recent: () => directory("recent"), pinned: () => directory("pinned"), hidden: () => directory("hidden"),
+  ...(CFG.submissionUrl ? { submissions } : {}), updates, about, settings
+};
 function drawNav() {
   $("nav").replaceChildren(
     h("div", { class: "brand" }, icon("logo"), APP),
@@ -779,20 +1032,70 @@ function route() { const v = location.hash.slice(1); S.view = VIEWS[v] ? v : "di
 }
 
 (async function start() {
-  S.custom = await load("custom", []); S.favs = await load("favs", {}); S.saved = await load("saved", []);
-  S.prefs = { ...S.prefs, ...await load("prefs", {}) };
+  const isRecord = value => value && typeof value === "object" && !Array.isArray(value);
+  const storedCustom = await load("custom", []);
+  S.custom = Array.isArray(storedCustom) ? storedCustom : [];
+  const storedFavs = await load("favs", {});
+  S.favs = isRecord(storedFavs) ? storedFavs : {};
+  const storedSaved = await load("saved", []);
+  S.saved = Array.isArray(storedSaved) ? storedSaved : [];
+  const storedPersonal = await load("personal", {});
+  if (isRecord(storedPersonal)) S.personal = { ...S.personal, ...storedPersonal };
+  for (const key of ["notes", "tags", "visited", "pinned", "hidden"])
+    if (!isRecord(S.personal[key])) S.personal[key] = {};
+  if (!Array.isArray(S.personal.recent)) S.personal.recent = [];
+  S.personal.recent = S.personal.recent.filter(x => typeof x === "string").slice(0, 100);
+  const storedPrefs = await load("prefs", {});
+  S.prefs = { ...S.prefs, ...(isRecord(storedPrefs) ? storedPrefs : {}) };
+  if (!["dark", "light"].includes(S.prefs.theme)) S.prefs.theme = "dark";
+  if (!["cards", "table"].includes(S.prefs.layout)) S.prefs.layout = "cards";
+  if (!["comfortable", "compact"].includes(S.prefs.density)) S.prefs.density = "comfortable";
+  if (![24, 48, 96].includes(Number(S.prefs.pageSize))) S.prefs.pageSize = 48;
+  else S.prefs.pageSize = Number(S.prefs.pageSize);
   document.documentElement.dataset.theme = S.prefs.theme;
   Backdrop.set(S.prefs.motion !== false);
   addEventListener("keydown", ev => {
-    if (ev.key !== "/" || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $("#detail").open) return;
+    const editing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "");
+    if (editing && (["/", "?", "ArrowLeft", "ArrowRight"].includes(ev.key))) return;
+    if ($("#detail").open && S.detailUrl && ["ArrowLeft", "ArrowRight"].includes(ev.key)) {
+      const entries = results(["favorites", "recent", "pinned", "hidden"].includes(S.view) ? S.view : "all");
+      const index = entries.findIndex(e => e.url === S.detailUrl), step = ev.key === "ArrowRight" ? 1 : -1;
+      if (entries.length) { ev.preventDefault(); showDetail(entries[(index + step + entries.length) % entries.length]); }
+      return;
+    }
+    if (ev.key === "?" && !$("#detail").open) { ev.preventDefault(); showShortcutHelp(); return; }
+    if (ev.key !== "/" || $("#detail").open) return;
     const box = $("#main input[type=search]"); if (box) { ev.preventDefault(); box.focus(); }
   });
-  S.gridId = await load("lastGrid", CFG.defaultGrid);
+  const query = new URLSearchParams(location.search);
+  S.q = (query.get("q") || "").slice(0, 300);
+  const allowedFilters = new Set([...FILTERS.map(([key]) => key), "domain", "metadata", "score", "days"]);
+  try {
+    const filters = JSON.parse(query.get("filters") || "{}");
+    if (isRecord(filters)) for (const [key, value] of Object.entries(filters))
+      if (allowedFilters.has(key) && typeof value === "string") S.f[key] = value.slice(0, 120);
+  } catch { toast("Shared filters were invalid and have been ignored."); }
+  if (SORTS[query.get("sort")]) S.sort = query.get("sort");
+  S.reverse = query.get("reverse") === "1";
+  const requestedGrid = query.get("grid");
+  const rememberedGrid = await load("lastGrid", CFG.defaultGrid);
+  S.gridId = grids().some(g => g.id === requestedGrid) ? requestedGrid :
+    grids().some(g => g.id === rememberedGrid) ? rememberedGrid : CFG.defaultGrid;
+  $("#detail").addEventListener("close", () => {
+    S.detailUrl = null;
+    const u = new URL(location.href);
+    if (u.searchParams.has("entry")) { u.searchParams.delete("entry"); history.replaceState(null, "", u); }
+  });
   addEventListener("hashchange", route);
   addEventListener("online", checkGrid);
   addEventListener("offline", () => { S.status = { kind: "warn", msg: "You are offline. Showing cached data." }; render(); });
   route();
   await openGrid(S.gridId);
+  const entryId = query.get("entry");
+  if (entryId) {
+    const entry = S.data?.entries.find(e => e.id === entryId);
+    if (entry) showDetail(entry);
+  }
   checkApp(false);
   setInterval(() => { checkApp(false); checkGrid(); }, Math.max(1, CFG.checkHours) * 36e5);
 })();
